@@ -1,6 +1,6 @@
 ---
 name: agy-goal
-description: Use when executing an implementation plan or iterating/fixing tasks via AGY CLI (/goal and continue).
+description: Use when delegating implementation plan execution or iterative task fixing to the AGY CLI.
 ---
 
 # agy-goal
@@ -25,25 +25,26 @@ Execute and iterate on implementation plans using **AGY CLI** (`/goal` and `cont
 
 ## Commands
 
-Run the runner script from `./agy-goal/scripts/agy-goal.sh` (or your configured skills path).
+Resolve `<skill_base_dir>` from the `Base directory for this skill` header injected when loading this skill (fallback paths: `~/.agents/skills/agy-goal`, `~/.claude/skills/agy-goal`, or `./agy-goal`).
 
-> [!NOTE]
-> Execution timeout is fixed at **30 minutes**.
+> [!IMPORTANT]
+> - **30-Minute Timeout**: Execution timeout inside `agy-goal.sh` is **30 minutes** (`30m`). Because most host runtimes enforce a shorter default foreground command timeout (typically 2–10 minutes), run `agy-goal.sh` using your runtime's background/async execution mode (or set the tool timeout to `>= 30m`) and wait for completion rather than polling.
+> - **Stateless Concurrency**: `agy-goal.sh` stores no local session files. Capture the `Conversation ID` from the output header and pass it explicitly to `continue` so concurrent sessions in the same repository never collide.
 
 ### 1. Implement Plan
 Start executing a written markdown plan:
 ```bash
-agy-goal.sh path/to/plan.md
+<skill_base_dir>/scripts/agy-goal.sh path/to/plan.md
 ```
 
 ### 2. Continue Plan Execution (`continue`)
-Continue the plan to finish remaining tasks or supply targeted feedback:
+Continue the active plan session by passing its `<conversation_id>` (from the `Conversation ID:` output line):
 ```bash
 # Continue without extra instructions:
-agy-goal.sh continue
+<skill_base_dir>/scripts/agy-goal.sh continue <conversation_id>
 
 # Continue with targeted feedback (1-2 sentences):
-agy-goal.sh continue "Fix test failure in user_spec: assertion failed at line 42"
+<skill_base_dir>/scripts/agy-goal.sh continue <conversation_id> "Fix test failure in user_spec: assertion failed at line 42"
 ```
 
 ---
@@ -53,7 +54,7 @@ agy-goal.sh continue "Fix test failure in user_spec: assertion failed at line 42
 The script formats and prints AGY's execution response (Status, Conversation ID, Duration, `Goal Complete` marker, and Response body). After execution completes, the host agent evaluates two primary sources of truth:
 
 1. **`Goal Complete` Marker & Response Summary**:
-   - **Fast-Path Check**: Check if `Goal Complete: YES` (AGY explicitly printed `<!-- GOAL_COMPLETE -->`). This is the deterministic handshake indicating AGY completed all planned tasks and tests.
+   - **Fast-Path Check**: Check if `Goal Complete: YES` (`Status: SUCCESS`, exit code `0`, and AGY explicitly printed `<!-- GOAL_COMPLETE -->`). This is the deterministic handshake indicating AGY completed all planned tasks and tests.
    - If `Goal Complete: NO`, check the response summary for incomplete tasks, timeouts, or error messages.
 2. **Git Changes (Inspected via `git status`, `git diff --stat`, or `git log -n 1`)**:
    - Confirm that actual code changes and commits exist and align with the plan.
@@ -61,15 +62,15 @@ The script formats and prints AGY's execution response (Status, Conversation ID,
 ### Decision Gate:
 
 - **Case A: Goal Achieved (PASS - Fast-Path)**
-  - `Goal Complete: YES` (or `<!-- GOAL_COMPLETE -->` present) and Git changes match the plan.
+  - `Goal Complete: YES` and Git changes match the plan.
   - **Action**: Declare completion immediately, summarize completed tasks and Git commits, and advise the user on next steps (Commit/Push/PR).
   - **🚫 Rule**: Do NOT run any additional tests.
 
 - **Case B: Incomplete, Error, or Scope Miss (ITERATE)**
   - `Goal Complete: NO`, unfinished tasks remain, tests failed, or expected code changes are absent.
-  - **Action**: Extract a 1–2 sentence summary of the exact blocker or unfinished task, and immediately run:
+  - **Action**: Extract the `Conversation ID` and a 1–2 sentence summary of the exact blocker or unfinished task, and immediately run:
     ```bash
-    agy-goal.sh continue "<1-2 sentence issue summary>. Finish remaining tasks until <!-- GOAL_COMPLETE --> is reached."
+    <skill_base_dir>/scripts/agy-goal.sh continue <conversation_id> "<1-2 sentence issue summary>"
     ```
   - **🚫 Rule**: Do NOT attempt to fix code manually.
 
