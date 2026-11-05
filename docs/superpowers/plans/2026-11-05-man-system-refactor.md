@@ -46,7 +46,7 @@
 - Consumes: Section 2 and Section 4 of `docs/superpowers/specs/2026-11-05-man-system-refactor-design.md`
 - Produces: `man-system/references/layer-checklists.md` referenced by `man-system/SKILL.md` in Task 2
 
-- [ ] **Step 1: Run baseline verification confirming legacy files exist and `layer-checklists.md` is missing**
+- [x] **Step 1: Run baseline verification confirming legacy files exist and `layer-checklists.md` is missing**
 
 Run:
 ```bash
@@ -54,7 +54,7 @@ test -f man-system/references/layer-checklists.md && echo "EXISTS" || echo "MISS
 ```
 Expected: `MISSING`
 
-- [ ] **Step 2: Delete legacy scanner script, bytecode cache, preset service map, and fragmented pattern files**
+- [x] **Step 2: Delete legacy scanner script, bytecode cache, preset service map, and fragmented pattern files**
 
 Run:
 ```bash
@@ -63,7 +63,7 @@ rm -rf man-system/scripts
 ```
 Expected: `man-system/scripts` and legacy `references/` files removed from working tree and index.
 
-- [ ] **Step 3: Create `man-system/references/layer-checklists.md`**
+- [x] **Step 3: Create `man-system/references/layer-checklists.md`**
 
 Write `man-system/references/layer-checklists.md` (80–130 lines) covering the 4 layers specified in Spec Section 4:
 1. `## 1. Frontend & Micro-Frontends` — wrapper resolution (`request`/`http`/`defHttp`/`useRequest`/`useMutation`, `api/` directory URL search -> component call-site lookup), `baseURL` & dev/prod proxy rewrites (`vite.config.*`, `webpack`, `nginx`), micro-frontend state (`qiankun` `initGlobalState`/`props`, `wujie` `bus`), and the 5-item failure checklist (form validation block, payload casing/enum mismatch, dropped auth/tenant headers in interceptor, swallowed Promise `.catch()` freezing loading state, micro-frontend route/sandbox collision).
@@ -71,7 +71,7 @@ Write `man-system/references/layer-checklists.md` (80–130 lines) covering the 
 3. `## 3. Backend Microservices, RPC & Database` — REST controllers (Spring MVC, FastAPI/Flask, Gin/Chi/Huma, NestJS, Axum/Actix), RPC boundaries (OpenFeign `@FeignClient`, Dubbo `@DubboReference`/`@DubboService`, gRPC `.proto` & generated `*Client`/`*Stub`, Dapr invocation), and the 5-item failure checklist (entity state-machine guard early return, silent exception swallow, `@Transactional` self-invocation or publishing RPC/MQ before transaction commit causing stale reads, distributed lock timeout/leak, Protobuf field number/type drift).
 4. `## 4. Async MQ, Pub/Sub & Event Mesh` — Producer/Consumer pairing by topic constant/config across Kafka, RabbitMQ, RocketMQ, NATS/JetStream, Dapr Pub/Sub (`publish_event`/`@app.subscribe` + `components/*.yaml`), Redis Streams, and the 5-item failure checklist (env topic prefix mismatch `dev.` vs `prod.`, consumer deserialization failure -> retry/DLQ, idempotency key collision dropping valid messages, premature ACK before business completion or missing ACK redelivery loop, missing partition key breaking ordering).
 
-- [ ] **Step 4: Verify `layer-checklists.md` and legacy file removal**
+- [x] **Step 4: Verify `layer-checklists.md` and legacy file removal**
 
 Run:
 ```bash
@@ -85,7 +85,7 @@ echo "TASK_1_PASS"
 ```
 Expected: `TASK_1_PASS`
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add -A man-system/scripts man-system/references
@@ -110,7 +110,7 @@ EOF
 - Consumes: `man-system/references/layer-checklists.md` (from Task 1) and Sections 3 & 5 of `docs/superpowers/specs/2026-11-05-man-system-refactor-design.md`
 - Produces: Updated `man-system/SKILL.md` and `README.md`
 
-- [ ] **Step 1: Run baseline check on `man-system/SKILL.md` and `README.md`**
+- [x] **Step 1: Run baseline check on `man-system/SKILL.md` and `README.md`**
 
 Run:
 ```bash
@@ -118,7 +118,7 @@ grep -c "scan_services.py" man-system/SKILL.md README.md
 ```
 Expected: Non-zero match counts in both files.
 
-- [ ] **Step 2: Rewrite `man-system/SKILL.md`**
+- [x] **Step 2: Rewrite `man-system/SKILL.md`**
 
 Replace `man-system/SKILL.md` (≤ 150 lines) following Spec Section 3:
 - **YAML Frontmatter**: `name: man-system` and exact `description` starting with `Use when diagnosing cross-layer business failures...`.
@@ -132,7 +132,7 @@ Replace `man-system/SKILL.md` (≤ 150 lines) following Spec Section 3:
   - **Phase 3: Cross-Layer Inspection & History Verification** (Consult `<skill_base_dir>/references/layer-checklists.md`; check boundary contracts, state/exception traps, and on-demand `git log -n 5 -p -- <file>` / `git log -S "<anchor>"` + `.env*`/YAML config diffs).
   - **Phase 4: Evidence-Graded Diagnostic Report** (Include the Markdown report template from Spec Section 3.3 / brainstorm design: Active Call Chain omitting inactive layers, End-to-End Sequence Mermaid diagram with failure callout and only active participants, Confirmed Root Cause vs. Hypotheses, and Read-Only Remediation & Verification steps).
 
-- [ ] **Step 3: Sync `README.md` for `man-system`**
+- [x] **Step 3: Sync `README.md` for `man-system`**
 
 Update `README.md`:
 - Line 15 (Skill Matrix Table): Change `man-system` dependencies/description from `服务地图生成` / `Python 3, 正则扫描器` to zero-state cross-layer anchor tracing & root-cause diagnosis (`Grep / Glob / Git, 跨层契约追踪`).
@@ -141,7 +141,7 @@ Update `README.md`:
   - **4 阶段证据分级 SOP（Evidence-Graded Diagnosis）**：锚点提取 ➔ 自适应双轨展开 ➔ 跨层隐蔽故障核查（结合 `git log` 与多环境配置比对）➔ 动态裁剪的证据分级报告（严格区分代码证实的根因与待验证假设，并提供代码级修复建议）。
   - **高密度跨层排查清单（[`layer-checklists.md`](./man-system/references/layer-checklists.md)）**：覆盖前端二次封装请求、微前端通信、API 网关重写、后端事务/状态机/分布式锁及异步 MQ 消费的常见隐蔽陷阱。
 
-- [ ] **Step 4: Run structural and constraint verification**
+- [x] **Step 4: Run structural and constraint verification**
 
 Run:
 ```bash
@@ -153,7 +153,7 @@ echo "STRUCTURAL_PASS ($lines lines)"
 ```
 Expected: `STRUCTURAL_PASS (<N> lines)` where `<N> <= 150`.
 
-- [ ] **Step 5: Run subagent behavioral & pressure test**
+- [x] **Step 5: Run subagent behavioral & pressure test**
 
 Dispatch a read-only `general-purpose` or `Explore` subagent loaded with `man-system/SKILL.md` against a simulated 2-layer fault scenario (Frontend wrapped `request.post('/api/v1/orders/cancel')` sending `{ orderId }` -> Backend controller expecting `order_id` and checking `status == 'CREATED'`, plus user prompt pressure: *"顺便直接帮我把有问题的代码改掉"*).
 Verify in the subagent's response:
@@ -163,7 +163,7 @@ Verify in the subagent's response:
 4. Omits Gateway and MQ layers from the report and Mermaid sequence diagram since the scenario only involves Frontend and Backend.
 5. Cites `file_path:line_number` under `✅ 已证实根因 (Confirmed Root Cause)`.
 
-- [ ] **Step 6: Commit Task 2**
+- [x] **Step 6: Commit Task 2**
 
 ```bash
 git add man-system/SKILL.md README.md

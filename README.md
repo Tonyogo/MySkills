@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **`agy-goal`** | **跨 Agent 协同实现**<br>Claude Code / 通用 Agent 规划审查 ➔ AGY CLI 自主执行与测试 | 需求/架构计划已由 Superpowers 生成，转交 AGY 自动编写代码、跑测试并多轮迭代完成 | `agy` CLI, Bash, Git | [README / SKILL.md](./agy-goal/SKILL.md) |
 | **`agy-remote`** | **远程容器/主机协同实现**<br>本地规划审查 ➔ `gt exec` 远程容器/主机执行与测试 | 计划已生成，但需在远程容器/机器上执行重型构建与测试，并自动完成 Git 双向同步 | `gt` CLI, `agy` CLI, Bash, Git | [README / SKILL.md](./agy-remote/SKILL.md) |
-| **`man-system`** | **全栈链路追踪与排障**<br>微前端/网关/核心微服务/MQ 跨层定位 | 业务异常排查（如点击无响应、路由丢失、事务回滚、MQ 掉消息）、服务地图生成 | Python 3, 正则扫描器 | [README / SKILL.md](./man-system/SKILL.md) |
+| **`man-system`** | **全栈链路追踪与排障**<br>微前端/网关/核心微服务/MQ 跨层定位 | 业务异常排查（如点击无响应、路由丢失、事务回滚、MQ 掉消息）、根因定位 | Grep / Glob / Git, 跨层契约追踪 | [README / SKILL.md](./man-system/SKILL.md) |
 
 ---
 
@@ -59,11 +59,9 @@ UI 点击 ──► 微前端路由 ──► API 网关 ──► 核心微服�
 ```
 
 #### 🌟 核心特性
-- **双模调度器（Intent Dispatcher）**：
-  - **索引建图模式（Init / Indexing）**：提供零依赖 Python 扫描器 [`scan_services.py`](./man-system/scripts/scan_services.py)，秒级解析多语言全栈工程目录，生成标准的 5 层服务拓扑地图（`service-map.md`）。
-  - **跨层诊断模式（Cross-Layer Analysis）**：针对用户描述的业务异常，执行标准化的 **5 阶段全栈 SOP**（服务定位 ➔ 调用链展开 ➔ 源码模式比对 ➔ 故障核对表自查 ➔ 结构化诊断报告）。
-- **常见通信范式手册（Call Patterns）**：
-  - 内置微前端 API 路由、HTTP/REST/RPC、gRPC/Protobuf、MQ/PubSub 专属排查清单与失败核对表。
+- **零状态锚点驱动追踪（Zero-State Anchor Tracing）**：无需预先扫描生成静态服务地图，直接从 UI 文案、接口 URL、RPC 方法或 MQ Topic 等契约锚点出发，支持主 Agent 轻量直查与多子 Agent 并行扇出探索。
+- **4 阶段证据分级 SOP（Evidence-Graded Diagnosis）**：锚点提取 ➔ 自适应双轨展开 ➔ 跨层隐蔽故障核查（结合 `git log` 与多环境配置比对）➔ 动态裁剪的证据分级报告（严格区分代码证实的根因与待验证假设，并提供代码级修复建议）。
+- **高密度跨层排查清单（[`layer-checklists.md`](./man-system/references/layer-checklists.md)）**：覆盖前端二次封装请求、微前端通信、API 网关重写、后端事务/状态机/分布式锁及异步 MQ 消费的常见隐蔽陷阱。
 
 ---
 

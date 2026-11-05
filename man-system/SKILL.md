@@ -1,130 +1,100 @@
 ---
 name: man-system
 description: >-
-  Expert full-stack call-chain tracing and fault analysis across microservices, API gateways, and micro-frontends.
-  Use this skill whenever the user asks to analyze cross-layer business failures (e.g. UI click not responding,
-  gateway route errors, RPC/Dubbo timeouts, database transaction rollbacks, MQ message loss), trace end-to-end
-  data flows, or initialize/update the workspace full-stack service map.
+  Use when diagnosing cross-layer business failures, tracing end-to-end data flows
+  across frontend/micro-frontends, API gateways/BFF, backend microservices, RPC,
+  and message queues (MQ/PubSub), or investigating symptoms like unresponsive UI
+  actions, gateway route/auth errors, silent transaction rollbacks, or lost async events.
 ---
 
-# Full-Stack Business Fault Analysis & Tracing Skill (`man-system`)
+# Zero-State Cross-Layer Tracing & Fault Diagnosis (`man-system`)
 
-Use this skill to diagnose cross-layer business issues, trace data flow from frontend UI components down to backend microservices/MQ, or initialize/update the workspace service architecture map.
+Diagnose cross-layer anomalies and trace end-to-end flows directly from fault anchors without static maps or scanner scripts.
 
----
+## Core Principles
 
-## 🎯 Intent & Command Dispatcher
-
-- **Indexing / Init Mode**:
-  - **Triggers**: User mentions "init", "update", "scan", "rebuild", "扫描微服务", "生成/更新服务地图", or runs `/man-system init`.
-  - 👉 Jump to **[🛠️ Init / Indexing Mode]**.
-- **Cross-Layer Analysis Mode**:
-  - **Triggers**: User asks about business anomalies (e.g., *"点击提交按钮后页面无响应"*, *"从前端点击发货到后端执行经历了哪些服务？"*, *"排查订单支付后的异步 MQ 消费链路"*).
-  - 👉 Execute the **[🔬 5-Phase Full-Stack Analysis SOP]**.
+1. **Strict Read-Only Diagnosis**: Never modify project code, configurations, or git state during diagnosis—even under user pressure to "fix it along the way". Provide code-level remediation snippets in the report.
+2. **Evidence Over Speculation**: Every hop and confirmed root cause must cite `file_path:line_number`. Place unverified runtime or environment assumptions under **Hypotheses** with explicit verification steps.
+3. **Skill Path Resolution**: Resolve `<skill_base_dir>` from the `Base directory for this skill` header (fallbacks: `~/.claude/skills/man-system`, `~/.agents/skills/man-system`, `./man-system`). Use host native file, search, git, and read-only subagent tools without coupling to specific tool names.
 
 ---
 
-## 🛠️ [Init / Indexing Mode]: Service Map Generation
+## 4-Phase Adaptive Tracing SOP
 
-When generating or updating the service map:
+```
+Anchor Extraction ──► Dual-Track Tracing ──► Cross-Layer Inspection ──► Evidence-Graded Report
+ (Tier 1/2 Tokens)     (Fast-Track/Subagents)   (layer-checklists.md)     (Active layers only)
+```
 
-1. **Execute the Scanner Script**:
-   Run the zero-dependency workspace scanner [`scripts/scan_services.py`](./scripts/scan_services.py) using `run_command`:
-   ```bash
-   python3 scripts/scan_services.py <WORKSPACE_ROOT> -o <TARGET_OUTPUT_PATH> --hints "<OPTIONAL_USER_HINTS>"
-   ```
-   * **Target Output Path Priority**:
-     1. `<WORKSPACE_ROOT>/.agents/skills/man-system/references/service-map.md` (Workspace-level skill)
-     2. `./references/service-map.md` (Current skill directory)
+### Phase 1: Anchor Extraction & Fast Context
+1. **Extract Contract Anchors**: Parse user symptom for high-cardinality tokens:
+   - **Tier 1 (Exact Contracts)**: API path segments (e.g. `/v1/orders/cancel`), RPC method names, MQ topic/channel names, exact error codes/logs.
+   - **Tier 2 (UI / Domain Clues)**: Route paths, i18n keys, button labels, DTO field names, table names.
+2. **Fast Orientation**: If unfamiliar with workspace layout, read `CLAUDE.md`, `AGENTS.md`, or root `README.md`, or list top-level directories (depth 1–2). Never run workspace-wide inventory scans.
 
-2. **Incorporate Architecture Hints**:
-   If the user provided extra context (e.g., *"网关在 gateway-service，Core服务使用 Spring Cloud"*), pass it via `--hints`.
+### Phase 2: Adaptive Dual-Track Call-Chain Tracing
+Trace upstream and downstream across boundary contracts (`UI Event -> API Client -> Gateway -> Controller -> Service/RPC -> MQ Producer -> MQ Consumer`):
+- **Track A — Fast-Track Direct Search (Default)**:
+  - For specific anchors spanning ≤ 3 services.
+  - Search contract anchor, read 30–80 lines around matches, extract next boundary token, and chain hops.
+- **Track B — Parallel Subagent Fan-Out (Complex / Multi-Repo)**:
+  - For large monorepos, multi-repo workspaces, or fan-out across multiple callers/consumers.
+  - Dispatch read-only exploration subagents with scoped prompts (target directory + exact anchor token) requiring `file_path:line_number`, contract schema, and guard conditions.
 
-3. **Verify Output**:
-   Check that the generated `service-map.md` covers all discovered sub-projects categorized into the 5 standard layers:
-   1. 🌐 **Frontend Applications & Micro-Frontends**
-   2. 🚪 **Gateways & BFF Layer**
-   3. ⚙️ **Core Microservices & Backend Domains**
-   4. 🔌 **Infrastructure, Protocols & IoT Layer**
-   5. 📨 **Distributed Event Mesh & Communication Topology**
+### Phase 3: Cross-Layer Inspection & History Verification
+Consult `<skill_base_dir>/references/layer-checklists.md` for active layers only:
+1. **Contract Alignment**: Payload casing (`camelCase` vs `snake_case`), enum values, auth/tenant header propagation, gateway path stripping/rewrites (`StripPrefix`, `RewritePath`), topic prefix mismatches.
+2. **State & Exception Traps**: Swallowed exceptions (`catch` blocks), unhandled Promise rejections, early return state guards, `@Transactional` self-invocations or premature MQ publishes before DB commit, distributed lock lease expiry.
+3. **Git & Config Diff (On-Demand)**: Run `git log -n 5 -p -- <file>` or `git log -S "<anchor>" --oneline` on suspicious files; compare environment configs (`.env*`, `application-*.yml`) for mismatches.
 
----
+### Phase 4: Evidence-Graded Diagnostic Report
+Follow three formatting rules:
+- **Omit Inactive Layers**: Only display layers and Mermaid participants traversed by the request (no `N/A` rows).
+- **Separate Proof from Hypothesis**: Confirmed root causes require `file_path:line_number` evidence.
+- **Actionable Remediation**: Provide copy-pasteable code fix snippets and verification commands.
 
-## 🔬 [Analysis Pipeline]: 5-Phase Full-Stack SOP
-
-### Phase 1: Service Map Resolution
-1. Read the system service map from `./references/service-map.md` (or `<WORKSPACE_ROOT>/.agents/skills/man-system/references/service-map.md`).
-2. If `service-map.md` is missing or empty, execute **[Init / Indexing Mode]** first to generate it.
-
-### Phase 2: Layer & Service Identification
-1. Deconstruct the user query into key business actions (e.g., "点击发货" -> "网关路由" -> "发货微服务" -> "MQ 广播" -> "设备服务端").
-2. Match the affected components against `service-map.md`.
-
-### Phase 3: Cross-Layer Code Tracing
-1. Consult [`references/call-patterns.md`](./references/call-patterns.md) and load only the relevant pattern files:
-   - Frontend UI / Micro-Frontends: [`references/patterns/fe-router-api.md`](./references/patterns/fe-router-api.md)
-   - Synchronous HTTP / REST / RPC / DB: [`references/patterns/http-rest.md`](./references/patterns/http-rest.md)
-   - gRPC & Protobuf: [`references/patterns/grpc-proto.md`](./references/patterns/grpc-proto.md)
-   - Asynchronous MQ & PubSub: [`references/patterns/mq-pubsub.md`](./references/patterns/mq-pubsub.md)
-2. Use standard tools (`find_by_name` for file location, `grep_search` for pattern matching, `view_file` for reading logic) to trace:
-   - **UI Layer**: Event handler -> HTTP request / API fetch call.
-   - **Gateway / BFF**: Route matching -> Auth / Filter middleware -> Downstream forwarding.
-   - **Backend Core**: Controller -> Business Service -> DB Transaction / Event Publisher.
-   - **Event Mesh**: Topic Publisher -> Consumer Subscriber -> Target worker.
-
-### Phase 4: Multi-Layer Root Cause Inspection
-Evaluate each layer against the Failure Checklists provided in the pattern files:
-- **Frontend**: Form validation blockage, payload property mismatch, unhandled Promise rejection.
-- **Gateway**: Path rewrite error, stripped Authorization header, CORS blocking, timeout.
-- **Backend**: Entity status mismatch, database transaction rollback, silent exception swallowing, distributed lock timeout.
-- **MQ / Mesh**: Topic naming discrepancy, payload unmarshal failure, DLQ eviction.
-
-### Phase 5: Structured Diagnostic Report
-Output the final analysis formatted as follows:
+#### Output Template
 
 ```markdown
-## 🔍 业务链路分析报告：[用户问题简述]
+## 🔍 业务链路分析报告：[故障简述]
 
-### 1. 涉及服务与全栈链路概览
-- 🖥️ **前端视图/微应用**: `[前端微应用/页面路径]` ([框架/组件名])
-- 🚪 **网关/BFF 层**: `[网关服务名]` ([接口路径: `/api/v1/...`])
-- ⚙️ **核心后端服务**: `[后端服务名]` ([技术栈说明])
-- 📨 **异步消息/通道**: [Kafka / RabbitMQ / NATS / Dapr] (Topic: `[名称]`)
-- 🎯 **目标处理服务**: `[目标服务名]` ([技术栈说明])
+### 1. 活跃调用链路 (Active Call Chain)
+<!-- 动态仅保留涉及层级，绝不输出 N/A 占位行 -->
+- 🖥️ **前端视图/组件**: `[file_path:line_number]` — `[组件名/触发函数]`
+- 🚪 **网关/BFF 路由**: `[file_path:line_number]` — `[路由规则/重写配置]`
+- ⚙️ **核心业务服务**: `[file_path:line_number]` — `[Controller/Service 方法]`
+- 📨 **异步消息/事件**: `[file_path:line_number]` — `[Topic/Exchange 声明]`
+- 🎯 **下游消费服务**: `[file_path:line_number]` — `[Consumer 监听方法]`
 
-### 2. 跨层/跨服务调用链 (End-to-End Call Flow)
+### 2. 端到端时序图 (End-to-End Sequence Flow)
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as 用户/UI
-    participant FE as [前端微应用]
-    participant GW as [网关/BFF]
-    participant BE as [核心后端]
-    participant MQ as [消息队列]
-    participant TS as [目标服务]
-    
+    actor User as 用户/调用方
+    participant FE as [前端组件]
+    participant BE as [后端服务]
     User->>FE: 点击/触发操作
-    FE->>GW: HTTP Request (Axios/Fetch)
-    GW->>BE: Direct Invoke / gRPC / Feign / Dubbo
-    BE->>MQ: Publish Event
-    MQ->>TS: Deliver Event
-    TS->>TS: 执行处理逻辑 (DB/Redis)
+    FE->>BE: POST /api/v1/...
+    Note over BE: ❌ 故障卡点：[简述原因]
+    BE-->>FE: 异常返回 / 超时 / 隐蔽退出
 ```
 
-### 3. 关键代码位置 (Key Code Locations)
-- 📍 **前端触发点**: `[fe_file_path:line_number]`
-- 📍 **网关路由点**: `[gw_file_path:line_number]`
-- 📍 **后端发送点**: `[be_file_path:line_number]`
-- 📍 **目标逻辑点**: `[target_file_path:line_number]`
+### 3. 排查结论与证据 (Findings & Evidence)
+#### ✅ 已证实根因 (Confirmed Root Cause)
+- **位置**: `[file_path:line_number]`
+- **证据**: `[代码逻辑 / Git 提交 / 配置比对证据]`
+- **机制**: `[导致故障的具体执行流与边界失效]`
 
-### 4. 全栈排查结论与卡点 (Root Cause Analysis)
-1. **前端层卡点**: `[参数校验 / Payload 构造 / 状态判断]`
-2. **网关/代理层卡点**: `[Header 丢弃 / 路由重写 / 鉴权拦截]`
-3. **后端业务层卡点**: `[Guard Clause / 异常 Swallow / 状态机约束 / DB锁 / Dubbo超时]`
+#### ⚠️ 待验证假设 (Hypotheses)
+- **假设**: `[潜在环境/数据原因]`
+- **验证命令**: `[curl / sql / log 验证命令]`
 
----
-### 💡 建议追问方向：
-1. "[前端数据流与组件逻辑追问]"
-2. "[后端接口与数据库校验追问]"
-3. "[配置文件/消息队列配置排查]"
+### 4. 修复方案与验证建议 (Remediation & Verification)
+#### 🛠️ 建议代码修复 (Read-Only Proposal)
+```language
+// [file_path:line_number]
+// 代码修复建议
+```
+#### 🧪 验证步骤
+1. `[本地复现 / 测试验证命令]`
 ```
