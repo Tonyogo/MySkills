@@ -10,9 +10,8 @@
 
 | 技能名称 | 核心职责 | 适用场景 | 关键依赖 / 工具 | 文档入口 |
 | :--- | :--- | :--- | :--- | :--- |
-| **`agy-goal`** | **跨 Agent 协同实现**<br>Claude Code / 通用 Agent 规划审查 ➔ AGY CLI 自主执行与测试 | 需求/架构计划已由 Superpowers 生成，转交 AGY 自动编写代码、跑测试并多轮迭代完成 | `agy` CLI, Bash, Git | [README / SKILL.md](./agy-goal/SKILL.md) |
-| **`agy-remote`** | **远程容器/主机协同实现**<br>本地规划审查 ➔ `gt exec` 远程容器/主机执行与测试 | 计划已生成，但需在远程容器/机器上执行重型构建与测试，并自动完成 Git 双向同步 | `gt` CLI, `agy` CLI, Bash, Git | [README / SKILL.md](./agy-remote/SKILL.md) |
-| **`man-system`** | **全栈链路追踪与排障**<br>微前端/网关/核心微服务/MQ 跨层定位 | 业务异常排查（如点击无响应、路由丢失、事务回滚、MQ 掉消息）、根因定位 | Grep / Glob / Git, 跨层契约追踪 | [README / SKILL.md](./man-system/SKILL.md) |
+| **`agy-goal`** | **跨 Agent 协同实现**<br>Claude Code / 通用 Agent 规划验收 ➔ AGY CLI 自主执行与测试 | 需求/架构计划已生成（支持单仓与父目录编排多子项目），转交 AGY 自动编写代码、跑测试并多轮迭代完成 | `agy` CLI, Bash, Python 3, Git | [SKILL.md](./agy-goal/SKILL.md) |
+| **`man-system`** | **全栈链路追踪与排障**<br>微前端/网关/核心微服务/MQ 跨层定位 | 业务异常排查（如点击无响应、路由丢失、事务回滚、MQ 掉消息）、根因定位 | Grep / Glob / Git, 跨层契约追踪 | [SKILL.md](./man-system/SKILL.md) |
 
 ---
 
@@ -20,32 +19,32 @@
 
 ### 1. `agy-goal`：Claude Code / 通用 Agent 与 AGY 协作实现技能
 
-该技能将复杂开发任务划分为**规划**、**实施**与**审查**三个明确边界，由外部审查 Agent（Claude Code / 通用 Agent）负责架构规划与验收，AGY CLI 负责自主编写代码并驱动测试闭环：
+该技能将复杂开发任务划分为**规划**、**实施**与**只读验收**三个明确边界，由外部编排 Agent（Claude Code / 通用 Agent）负责记录基线与差分验收，AGY CLI 负责自主编写代码并驱动测试闭环：
 
 ```text
-Planning Agent (Superpowers)       AGY (Implementation)       Reviewer Agent (Claude/通用Agent)
-      [ What to build ]            [ How to implement ]            [ Verify & Quality ]
-             │                              │                               │
-      Generate Plan ───────────────────────►│                               │
-                                      IMPLEMENT + TEST ────────────────────►│
-                                                                       REVIEW DIFF
-                                            │                          ┌────┴────┐
-                                            │                        PASS     NEEDS FIX
-                                            │                          │         │
-                                            │◄── Feedback / Continue ──┴─────────┘
+Planning Agent (Superpowers)       AGY (Implementation)       Host Agent (Orchestrator & Verifier)
+      [ What to build ]            [ How to implement ]              [ Baseline & Read-Only Verify ]
+             │                              │                                      │
+      Generate Plan ───────────────────────►│                                      │
+                                      IMPLEMENT + TEST ───────────────────────────►│
+                                                                             GIT DELTA + STATUS
+                                            │                               ┌──────┴──────┐
+                                            │                             PASS         ITERATE / FAIL-FAST
+                                            │                               │             │
+                                            │◄── continue <cid> (/goal) ────┴─────────────┘
                                     CONTINUE + RE-TEST
 ```
 
 #### 🌟 核心特性
 - **三方职责对齐**：
   - **Superpowers / Planner**：决定 *What to build*（需求分解、架构设计、输出 Implementation Plan）。
-  - **AGY CLI**：决定 *How to implement*（读写文件、依赖安装、运行测试、自查自纠、符合规范的 Commit）。
-  - **Reviewer Agent (Claude Code / 通用 Agent)**：负责 *Independent Review*（执行 4 层门禁验收：执行健康度、Plan 任务勾选、自动化测试运行与 Git Diff 代码审查，自主驱动 continue 闭环）。
-- **轻量极简双命令**：
-  - **`<plan.md>`**：直接传参执行，利用 AGY 原生 `/goal` 深度实现指定计划文件（固定 30 分钟超时）。
-  - **`continue [instructions...]`**：利用 AGY 原生 `-c` 自动续接最近一次会话，支持多轮反馈闭环与自查补全，实现全自主迭代完成。
-- **即插即用 Runner 引擎**：
-  - 核心脚本 [`scripts/agy-goal.sh`](./agy-goal/scripts/agy-goal.sh) 提供严格的参数校验、执行耗时汇总、30m 超时保护以及自动化的 Git Status、Diff 统计与后续操作引导。
+  - **AGY CLI**：决定 *How to implement*（读写文件、依赖安装、内部运行测试、自查自纠、提交 Commit）。
+  - **Host Agent (Claude Code / 通用 Agent)**：只读验收与编排（派发前记录 `BASE_SHA` 基线，完成后核对 Runner 结构化摘要与 `git -C <dir>` 提交/差分，严禁越权改代码或手动跑项目测试；遇权限拒绝/会话漂移/零进展超时立即 Fail-Fast，常规阻塞最多 3 轮 `continue` 熔断升级）。
+- **多目录编排与无状态并发命令**：
+  - **`[options] <plan.md>`**：通过 `-C/--cwd <dir>` 指定目标子项目目录、可重复 `--add-dir <dir>` 挂载跨仓参考目录（方案位于目标目录外时自动追加 `--add-dir`），在父级前后端工作区中即可直接派发并支持多子项目并行执行。
+  - **`[options] continue <conversation_id> [instructions...]`**：显式绑定 `--conversation <conversation_id>` 实现无状态多会话并发，并在续接回合重新注入 `/goal` 完成契约。
+- **高可靠 Runner 引擎**：
+  - 核心脚本 [`scripts/agy-goal.sh`](./agy-goal/scripts/agy-goal.sh) 输出统一结构化摘要（`Workdir`、`Status`、`Exit Code`、`Finished Reason`、`Conversation ID`、`Denied Actions`、`Goal Complete`），内置无头权限拒绝识别（`PERMISSION_DENIED`）、续接会话漂移拦截（`SESSION_DRIFT`）、`<!-- GOAL_COMPLETE -->`/`<!-- GOAL_CANCELLED -->` 严格标记判定、`stderr` 全量保留以及默认 `30m` 可配置超时保护。
 
 ---
 
@@ -62,46 +61,6 @@ UI 点击 ──► 微前端路由 ──► API 网关 ──► 核心微服�
 - **零状态锚点驱动追踪（Zero-State Anchor Tracing）**：无需预先扫描生成静态服务地图，直接从 UI 文案、接口 URL、RPC 方法或 MQ Topic 等契约锚点出发，支持主 Agent 轻量直查与多子 Agent 并行扇出探索。
 - **4 阶段证据分级 SOP（Evidence-Graded Diagnosis）**：锚点提取 ➔ 自适应双轨展开 ➔ 跨层隐蔽故障核查（结合 `git log` 与多环境配置比对）➔ 动态裁剪的证据分级报告（严格区分代码证实的根因与待验证假设，并提供代码级修复建议）。
 - **高密度跨层排查清单（[`layer-checklists.md`](./man-system/references/layer-checklists.md)）**：覆盖前端二次封装请求、微前端通信、API 网关重写、后端事务/状态机/分布式锁及异步 MQ 消费的常见隐蔽陷阱。
-
----
-
-### 3. `agy-remote`：远程容器/主机 Plan 执行与 Git 自动化同步技能
-
-当开发环境位于云端容器、独立虚拟机或构建宿主机时，`agy-remote` 默认通过 `gt exec agy-remote-server` 串联远程 `agy` 执行与本地/远端 Git 分支自动双向同步：
-
-```text
-[Local Machine]                                       [Remote Container (agy-remote-server)]
-  │                                                                 │
-  ├─ 1. Check branch (block main/master)                            │
-  ├─ 2. Targeted stage & push plan to origin                        │
-  │     (git push -u origin <branch>)                               │
-  │                                                                 │
-  ├─ 3. Invoke gt exec (Base64 prompt payload) ────────────────────>│
-  │                                                                 ├─ 3.1 Verify /workspace/<project> exists
-  │                                                                 ├─ 3.2 Pull branch (git pull origin <branch>)
-  │                                                                 ├─ 3.3 Safely decode Base64 prompt & run agy
-  │                                                                 ├─ 3.4 Commit remote modifications
-  │                                                                 └─ 3.5 Push back to origin (<branch>)
-  │                                                                 │
-  ├─ 4. Receive gt exec exit code & JSON response <─────────────────┘
-  ├─ 5. Sync remote changes locally (git pull origin <branch>)
-  ├─ 6. Output status, conversation ID, duration, and git diff stat
-  └─ 7. Print suggested next steps
-```
-
-#### 🌟 核心特性
-- **极简零参目标与约定式目录**：
-  - 命令行完全对齐 `agy-goal`：`agy-remote.sh <plan.md>` 与 `agy-remote.sh continue [instructions...]`，默认目标为 `agy-remote-server`（支持 `AGY_TARGET` 覆盖）。
-  - 约定式远端工作目录：基于当前本地 Git 仓库名自动解析为 `/workspace/<project>`（支持 `REMOTE_WORK_DIR` 覆盖），并在容器内执行前严格校验目录存在性。
-- **Base64 Prompt 传输防损**：
-  - 本地自动将 Prompt 编码为 Base64 传递，远端容器内安全解码执行，彻底杜绝单双引号、反引号及嵌套转义导致的脚本语法报错。
-- **双向 Git 分支自动同步与精准暂存**：
-  - 本地预检（拦截误在 `main`/`master` 执行），仅精准暂存与提交当前 Plan 文件，避免污染无关的本地脏工作区。
-  - 远程容器自动拉取分支、执行 `agy`、自动 commit 远程变更并 push 回 remote。
-  - 本地自动 pull 同步远端最新产出，输出清晰的 Git Status 与 Diff 统计。
-- **极速反馈闭环**：
-  - 提供 `continue [instructions...]` 子命令，支持无缝传递审查反馈进行多轮自查与修补。
-  - 内置熔断保护规则（硬限 3 轮 continue、相同错误连发 2 次即停），防止死循环。
 
 ---
 

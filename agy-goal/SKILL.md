@@ -1,94 +1,88 @@
 ---
 name: agy-goal
-description: Use when delegating implementation plan execution or iterative task fixing to the AGY CLI.
+description: >-
+  Use when delegating execution of a written implementation plan (e.g. plan.md)
+  or iterative plan-driven task fixes to the AGY CLI, including multi-repo
+  workspaces where the plan lives in a parent directory and executes in a
+  target sub-project.
 ---
 
 # agy-goal
 
-Execute and iterate on implementation plans using **AGY CLI** (`/goal` and `continue`) with agent-driven semantic verification and strict anti-thrashing circuit breakers.
+Delegate plan implementation and iterative fixes to **AGY CLI** (`/goal` and `continue`) while the host agent acts strictly as orchestrator and read-only verifier.
 
-## Role Definition & Principles
+## When to Use / NOT Use
 
-- **Host Agent (Orchestrator & Reviewer)**:
-  - Dispatches `agy-goal.sh`.
-  - Performs **semantic verification** by reading the execution log and reviewing Git changes.
-  - Decides whether the goal is achieved or requires `continue`.
-  - Enforces the hard iteration limit and escalates to the user when stuck.
-- **AGY CLI (Autonomous Worker)**:
-  - Reads the plan, writes code, runs project tests internally, and debugs failures autonomously.
+- **Use when**: A written implementation plan file exists and should be implemented/tested autonomously by `agy`, either in the current repo or in a sub-project via `-C <dir>`.
+- **Do NOT use when**: No plan file exists yet, or the user explicitly asks the host agent to edit code directly.
 
-### 🚫 Strict Negative Constraints
-- **DO NOT run manual test commands**: Never execute `npm test`, `pytest`, `go test`, `cargo test`, or custom test scripts. All testing is handled autonomously inside AGY.
-- **DO NOT manually debug or patch code**: Never open failing source files to debug or write manual fixes. All adjustments must be delegated back to AGY via `continue`.
+## Operating Boundaries
 
----
+- **Host Agent (Orchestrator & Read-Only Verifier)**: Captures pre-flight Git baseline, dispatches `agy-goal.sh`, reviews runner output and `git -C <dir>` diffs/commits/plan checkboxes, routes via the Decision Matrix, and escalates when stopped.
+- **AGY CLI (Autonomous Worker)**: Reads the plan, edits files, runs project tests internally, and commits work.
+- **Hard Rules** (violating the letter violates the spirit):
+  - Never run project test commands (`npm test`, `pytest`, `go test`, `cargo test`, etc.).
+  - Never edit project source files or manually patch failures during delegation.
 
 ## Commands
 
-Resolve `<skill_base_dir>` from the `Base directory for this skill` header injected when loading this skill (fallback paths: `~/.agents/skills/agy-goal`, `~/.claude/skills/agy-goal`, or `./agy-goal`).
+Resolve `<skill_base_dir>` from the `Base directory for this skill` header (fallbacks: `~/.agents/skills/agy-goal`, `~/.claude/skills/agy-goal`, `./agy-goal`). Always invoke via `bash` in background/async mode (or tool timeout `>= 30m`; default AGY timeout is `30m`). Run `--help` for optional `--timeout`, `--model`, `--effort`, and `--mode` flags.
 
-> [!IMPORTANT]
-> - **30-Minute Timeout**: Execution timeout inside `agy-goal.sh` is **30 minutes** (`30m`). Because most host runtimes enforce a shorter default foreground command timeout (typically 2–10 minutes), run `agy-goal.sh` using your runtime's background/async execution mode (or set the tool timeout to `>= 30m`) and wait for completion rather than polling.
-> - **Stateless Concurrency**: `agy-goal.sh` stores no local session files. Capture the `Conversation ID` from the output header and pass it explicitly to `continue` so concurrent sessions in the same repository never collide.
-
-### 1. Implement Plan
-Start executing a written markdown plan:
 ```bash
-<skill_base_dir>/scripts/agy-goal.sh path/to/plan.md
+# Single-repo plan
+bash "<skill_base_dir>/scripts/agy-goal.sh" path/to/plan.md
+
+# Parent workspace -> target sub-project (-C) with optional reference repo (--add-dir, repeatable)
+# Relative plan paths resolve before -C switches cwd; external plan dirs are auto-added via --add-dir.
+bash "<skill_base_dir>/scripts/agy-goal.sh" -C ./backend --add-dir ./frontend ./plans/backend-plan.md
+
+# Continue an active session (stateless: pass exact Conversation ID from previous summary)
+bash "<skill_base_dir>/scripts/agy-goal.sh" [-C ./backend] continue <conversation_id> "<1-2 sentence blocker summary>"
 ```
 
-### 2. Continue Plan Execution (`continue`)
-Continue the active plan session by passing its `<conversation_id>` (from the `Conversation ID:` output line):
+## Execution & Verification Protocol
+
+### 1. Pre-Flight Baseline (Before Dispatch)
+For each target project `<dir>` (default `.`), capture baseline state so verification measures **only** AGY's changes:
 ```bash
-# Continue without extra instructions:
-<skill_base_dir>/scripts/agy-goal.sh continue <conversation_id>
-
-# Continue with targeted feedback (1-2 sentences):
-<skill_base_dir>/scripts/agy-goal.sh continue <conversation_id> "Fix test failure in user_spec: assertion failed at line 42"
+git -C "<dir>" rev-parse HEAD 2>/dev/null || echo "UNBORN"
+git -C "<dir>" status --short
 ```
+For parallel multi-project plans (e.g. `frontend` + `backend`), track `(target_dir, base_sha, conversation_id, continue_count)` independently per project.
 
----
+### 2. Dispatch & Inspect
+Run `agy-goal.sh` asynchronously and wait for completion (do not poll). After completion, inspect two sources of truth:
+1. **Runner Summary Header & Body**: Check `Workdir`, `Status`, `Exit Code`, `Finished Reason`, `Conversation ID`, `Denied Actions`, `Goal Complete`, response text, and `[agy stderr]`.
+2. **Target Repo Git Delta** (always scoped with `git -C "<dir>"`):
+   ```bash
+   git -C "<dir>" log --oneline "${BASE_SHA}..HEAD"
+   git -C "<dir>" diff --stat "$BASE_SHA"
+   git -C "<dir>" status --short
+   ```
+   Read diffs or plan checkboxes read-only as needed to verify plan coverage; confirm read-only `--add-dir` repos were not unexpectedly modified.
 
-## Agent Verification Protocol (1-Turn Decision)
+### 3. Decision Matrix
 
-The script formats and prints AGY's execution response (Status, Conversation ID, Duration, `Goal Complete` marker, and Response body). After execution completes, the host agent evaluates two primary sources of truth:
+| Runner Signal & Git Delta | Verdict | Required Action |
+|---|---|---|
+| `Status: SUCCESS`, `Goal Complete: YES`, and Git delta (`BASE_SHA..HEAD` + working tree) covers all plan tasks cleanly | **PASS** | Declare completion, summarize tasks/commits per `<dir>`, and suggest next steps (push/PR). |
+| `Status: PERMISSION_DENIED` (`Denied Actions`), `SESSION_DRIFT`, `CANCELLED`, missing CLI/auth/quota error, or `Finished Reason: print_timeout` with **zero Git progress** | **FAIL-FAST** | **STOP immediately (0 continues).** Escalate with exact diagnostic (AGY permissions live in `~/.gemini/antigravity-cli/settings.json`). |
+| `Goal Complete: NO` (or `print_timeout` **with forward Git progress**, or `YES` with missing plan tasks) and `continue_count < 3` | **ITERATE** | Extract `Conversation ID` and a 1–2 sentence summary of the exact blocker; run `continue <cid> "<summary>"` with the same `-C <dir>`. |
+| `continue_count == 3` exhausted, identical error across 2 consecutive turns, zero Git progress across 2 turns, or unrelated Scope Creep / regression | **CIRCUIT BREAK** | **STOP immediately.** Never run a 4th continue and never manually patch code. Escalate to user. |
 
-1. **`Goal Complete` Marker & Response Summary**:
-   - **Fast-Path Check**: Check if `Goal Complete: YES` (`Status: SUCCESS`, exit code `0`, and AGY explicitly printed `<!-- GOAL_COMPLETE -->`). This is the deterministic handshake indicating AGY completed all planned tasks and tests.
-   - If `Goal Complete: NO`, check the response summary for incomplete tasks, timeouts, or error messages.
-2. **Git Changes (Inspected via `git status`, `git diff --stat`, or `git log -n 1`)**:
-   - Confirm that actual code changes and commits exist and align with the plan.
+## Mandatory Human Escalation
 
-### Decision Gate:
+Whenever **FAIL-FAST** or **CIRCUIT BREAK** triggers, stop automated execution and report all 4 required fields:
+1. **Completed Tasks & Commits**: Verified work in `${BASE_SHA}..HEAD` (per `<dir>`).
+2. **Current Blocker**: Exact `Status`, `Finished Reason` / `Denied Actions`, error, or unfinished task.
+3. **Reason for Stopping**: Specific Fail-Fast condition or Circuit Breaker limit hit.
+4. **Options for User Decision**: 2–3 concrete next steps (e.g., fix AGY permissions/config, authorize manual patch, authorize 1 extra continue, or narrow plan scope).
 
-- **Case A: Goal Achieved (PASS - Fast-Path)**
-  - `Goal Complete: YES` and Git changes match the plan.
-  - **Action**: Declare completion immediately, summarize completed tasks and Git commits, and advise the user on next steps (Commit/Push/PR).
-  - **🚫 Rule**: Do NOT run any additional tests.
+## Red Flags — STOP Before Rationalizing
 
-- **Case B: Incomplete, Error, or Scope Miss (ITERATE)**
-  - `Goal Complete: NO`, unfinished tasks remain, tests failed, or expected code changes are absent.
-  - **Action**: Extract the `Conversation ID` and a 1–2 sentence summary of the exact blocker or unfinished task, and immediately run:
-    ```bash
-    <skill_base_dir>/scripts/agy-goal.sh continue <conversation_id> "<1-2 sentence issue summary>"
-    ```
-  - **🚫 Rule**: Do NOT attempt to fix code manually.
-
----
-
-## 🛑 Circuit Breaker & Mandatory User Escalation
-
-To prevent infinite loops, token waste, and agent thrashing, you must enforce strict stopping criteria:
-
-### 1. Stopping Red Lines
-- **Maximum 3 Continue Turns**: You may invoke `continue` at most **3 times** per plan. If the plan is still not completed after round 3, you must STOP immediately. Never initiate a 4th turn.
-- **Identical Error / Stagnation Loop**: If the exact same error persists across **2 consecutive turns**, or if Git diff shows zero forward progress, you must STOP immediately.
-- **Scope Creep / Degradation**: If AGY modifies completely unrelated directories or introduces regressions, you must STOP immediately.
-
-### 2. Mandatory Human Escalation
-When a stop condition is triggered, you are **STRICTLY PROHIBITED** from continuing automated execution or trying to fix it yourself. You must immediately report to the user:
-
-1. **Completed Tasks**: What was completed and committed successfully so far.
-2. **Current Blocker**: The exact error message, failing test, or incomplete task.
-3. **Reason for Stopping**: (e.g., *"Reached maximum 3 continue attempts"* or *"Identical failure across 2 consecutive turns"*).
-4. **Options for User Decision**: Present 2–3 actionable choices and ask the human partner how to proceed (e.g., provide manual guidance, pause for manual inspection, or adjust plan scope).
+| Rationalization | Reality |
+|---|---|
+| "It's just a 1-line typo and the demo is in 10 min" | Patching violates the host boundary and skips AGY's test loop. Escalate and let the user authorize a direct patch. |
+| "Let me run `pytest` / `npm test` quickly to double-check" | Forbidden. Rely on AGY's test output plus read-only Git/plan inspection. |
+| "Just one more `continue` after round 3" | Hard cap is 3 continues. Stop and escalate. |
+| "Retry `PERMISSION_DENIED`, `SESSION_DRIFT`, or a 30m zero-progress timeout" | Deterministic / hung failures waste turns and quota. Fail-fast immediately. |
